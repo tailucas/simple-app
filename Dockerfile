@@ -1,4 +1,7 @@
 FROM tailucas/base-app:latest AS builder
+# Maven is installed on disk but its bin dir is not on PATH in the published
+# image (SDKMAN's init script is not sourced at build time).
+ENV PATH="${PATH}:/opt/app/.sdkman/candidates/maven/current/bin"
 # prepare source
 COPY src ./src/
 COPY java_setup.sh pom.xml rules.xml ./
@@ -44,8 +47,13 @@ COPY --from=builder "${APP_DIR}/target/app-0.1.0.jar" ./app.jar
 USER app
 RUN "${APP_DIR}/rust_setup.sh"
 RUN "${APP_DIR}/python_setup.sh"
-# example HTTP backend
-# EXPOSE 8080
+# example HTTP backend — derived projects expose what they actually serve
+EXPOSE 8080
+# No HEALTHCHECK on purpose: in this image family supervisord has no
+# [unix_http_server] section, so there is no control socket to query and a
+# process-count check would only prove that supervisord itself is up. The
+# meaningful assertion is the app's own "Startup complete" log line — the
+# deploy workflow greps for it.
 # override entrypoint
 COPY app_entrypoint.sh .
 CMD ["/opt/app/entrypoint.sh"]

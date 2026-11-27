@@ -1,0 +1,65 @@
+# For this template the image build IS the test suite: the Dockerfile runs
+# `mvn package` (Java tests included, OnePasswordTest is mock-based),
+# `uv sync --frozen` (which validates uv.lock) and the Rust toolchain — all
+# with the exact versions the image ships. A second job repeating those would
+# be a second definition of "passing" that can drift from the image.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Publishing to GHCR uses the built-in token, so no extra secret is
+      # needed. To publish to Docker Hub instead, change IMAGE and add a
+      # DOCKER_HUB_ACCESS_TOKEN repository secret.
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (and publish off the default branch's PRs)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            LANG=en_ZA.UTF-8
+            LANGUAGE=en_ZA
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          # gha cache needs no registry credentials, so pull requests get the
+          # same cache as pushes.
+          cache-from: type=gha,scope=simple-app
+          cache-to: type=gha,mode=max,scope=simple-app

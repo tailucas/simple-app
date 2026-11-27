@@ -1,0 +1,117 @@
+# Deployment is a deliberately thin, separate workflow:
+#
+#   ci.yml     builds and publishes ghcr.io/<owner>/<repo>:<sha> and :latest
+#   deploy.yml pulls ONE immutable tag onto the host and recreates ONE stack
+#
+# The runner does not build, does not fetch secrets and never edits
+# docker-compose.yml or .env. Those belong to the host (and, for the home lab,
+# to the intent recorded in the home-lab repo).
+#
+# Trigger notes:
+#   * `workflow_run` executes THIS file from the default branch, so a fork PR
+#     cannot rewrite it into arbitrary commands on the runner host.
+#   * `workflow_dispatch` on a feature branch is how this is prototyped.
+name: deploy
+
+on:
+  workflow_run:
+    workflows: ["ci"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy (a git sha from ci, or 'latest')"
+        required: true
+        default: latest
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    # Labels are set at registration time (./config.sh --labels ...).
+    runs-on: [self-hosted, linux, x64, acer]
+    timeout-minutes: 20
+    # Human gate. Create the environment with required reviewers in
+    # Settings -> Environments. Without protection rules it is a no-op.
+    environment: production
+    concurrency:
+      group: deploy-acer-simple-app
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    env:
+      STACK_DIR: /home/tai/simple-app
+      IMAGE: ghcr.io/${{ github.repository }}
+      TAG: ${{ github.event.inputs.image_tag || github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          test -d "${STACK_DIR}" || { echo "::error::${STACK_DIR} is missing on the runner host"; exit 1; }
+          test -f "${STACK_DIR}/.env" || { echo "::error::${STACK_DIR}/.env is missing"; exit 1; }
+          docker compose version
+          docker info --format 'host={{.Name}} os={{.OperatingSystem}} images={{.Images}}'
+
+      - name: Log in to GHCR
+        run: |
+          set -euo pipefail
+          printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      # Pull the immutable tag, then retag it :latest locally. This gives a
+      # digest-level deploy while leaving the compose file (image:
+      # ${CONTAINER_NAME}) untouched, so it stays owned by the host.
+      - name: Fetch the image and pin it as :latest
+        run: |
+          set -euo pipefail
+          docker pull "${IMAGE}:${TAG}"
+          docker tag  "${IMAGE}:${TAG}" "${IMAGE}:latest"
+          docker image inspect "${IMAGE}:latest" --format 'digest={{index .RepoDigests 0}}'
+
+      # No `docker compose pull` here on purpose: `:latest` was just pinned
+      # locally and compose's pull_policy is `missing`, so `up` reuses it.
+      - name: Recreate the stack
+        working-directory: ${{ env.STACK_DIR }}
+        run: |
+          set -euo pipefail
+          docker compose up -d --remove-orphans
+          docker compose ps
+
+      - name: Verify
+        working-directory: ${{ env.STACK_DIR }}
+        run: |
+          set -euo pipefail
+          cid="$(docker compose ps -q app)"
+          test -n "${cid}" || { echo "::error::no container for service 'app'"; exit 1; }
+
+          image="$(docker inspect -f '{{.Config.Image}}' "${cid}")"
+          image_id="$(docker inspect -f '{{.Image}}' "${cid}")"
+          echo "container=${cid} image=${image} id=${image_id}"
+
+          # The app logs this only after its own startup has finished. There is
+          # no supervisor control socket in this base image, so this is the
+          # meaningful liveness signal rather than a process-count guess.
+          for _ in $(seq 1 20); do
+            if docker logs "${cid}" 2>&1 | grep -q 'Startup complete'; then
+              echo "app reported startup complete"
+              docker logs --tail 10 "${cid}"
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "::error::app did not report 'Startup complete' within 60s"
+          docker logs --tail 60 "${cid}"
+          exit 1
+
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io || true

@@ -106,39 +106,53 @@ The application inherits all base-app configuration patterns. Key customizations
 
 ## Building and Running
 
+`make` is the only entry point — `Taskfile.yml` is gone.
+
+| Target | What it does |
+|---|---|
+| `make` / `make dev` | build, start and enter the VS Code dev container |
+| `make env` | copy `base.env` to `.env` (template default: **no 1Password needed**) |
+| `make configure` | regenerate `.env` from 1Password (`dot_env_setup.sh`) |
+| `make build` | build the image, exactly as CI does |
+| `make up` / `make down` | start / stop the stack detached |
+| `make logs` | follow container logs |
+| `make smoke` | the same assertions the deploy workflow makes |
+
 ### Build the Application Container
-Inside the development container:
 ```bash
-task build
+make build
 ```
 
-This uses Docker to compile:
+This uses Docker to compile, inside the container image:
 - Java application via Maven (produces `app.jar`)
 - Python dependencies via uv
 - Rust components
 
+No local toolchain and no secrets are required: this template never resolves
+credentials at runtime.
+
 ### Configure Runtime Environment
 ```bash
-task configure
+make env         # template default: PROJECT_NAME, CONTAINER_NAME, ports, locale
+make configure   # a derived project: regenerate .env from 1Password
 ```
 
-Generates `.env` file from:
-- `base.env` template
-- 1Password Secrets (requires running 1Password Connect server)
+`make env` is enough to run this template. `make configure` shells out to
+`dot_env_setup.sh`, which reads `ENV.<PROJECT_NAME>` from 1Password and needs
+either `OP_CONNECT_HOST` + `OP_CONNECT_TOKEN` + `OP_VAULT`, or
+`OP_SERVICE_ACCOUNT_TOKEN`. The result is written `0600`.
 
 ### Run the Application
-
-**Foreground (interactive, see logs in real-time):**
 ```bash
-task run
+make up      # detached; restart: unless-stopped
+make logs
+make smoke   # image, status, health and the last 20 log lines
+make down
 ```
 
-**Background (detached, container persists after terminal closes):**
-```bash
-task rund
-```
-
-The background mode works because the dev container has `docker-outside-of-docker` enabled, allowing you to exit the container while the application continues running on your host Docker daemon.
+`make up` works from the host or from inside the dev container, which has
+`docker-outside-of-docker` enabled — so the container keeps running after you
+leave the dev shell.
 
 ### View Application Logs
 Application logs are sent to syslog. Inside the container:
@@ -150,6 +164,43 @@ Or on the host machine:
 ```bash
 docker logs <container-name>
 ```
+
+## Release and deploy
+
+Two workflows, one owner each:
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| `.github/workflows/ci.yml` | `ubuntu-latest` | builds the image (the build runs the tests) and publishes `ghcr.io/<owner>/<repo>:<sha>` and `:latest` |
+| `.github/workflows/deploy.yml` | a self-hosted runner **on the host** | pulls one immutable tag, retags it `:latest` locally, recreates the stack |
+
+`deploy.yml` never builds, never fetches secrets and never edits
+`docker-compose.yml` or `.env` — the host owns those. It triggers on
+`workflow_run`, so the workflow definition always comes from the default branch
+and a pull request cannot rewrite it; it can also be run by hand:
+
+```bash
+gh workflow run deploy.yml -f image_tag=<sha>     # deploy a specific build
+gh workflow run deploy.yml -f image_tag=latest    # deploy the newest build
+```
+
+Rollback is the same command with the previous sha.
+
+### One-time host bootstrap
+The runner host needs a stack directory before the first deploy:
+
+```bash
+# on the host
+mkdir -p /home/tai/simple-app && cd /home/tai/simple-app
+cp /path/to/simple-app/docker-compose.yml .
+cp /path/to/simple-app/base.env .env
+```
+
+Nothing else is required — `docker compose` reads `.env` from the project
+directory. Publishing to GHCR needs no repository secret; to publish to Docker
+Hub instead, change `IMAGE` in `ci.yml` and `CONTAINER_NAME` in `base.env`, and
+add a `DOCKER_HUB_ACCESS_TOKEN` secret.
+
 
 ## Project Structure
 
@@ -173,12 +224,15 @@ simple-app/
 │   ├── app.conf                  # INI-format configuration
 │   └── cron/simplejob            # Cron schedule (every 5 min)
 ├── Dockerfile                    # Multi-stage build extending base-app
-├── docker-compose.yml            # Container orchestration
-├── Taskfile.yml                  # Build orchestration (task CLI)
-├── Makefile                      # Dev container setup
+├── docker-compose.yml            # Runtime contract (no credentials)
+├── Makefile                      # Dev container + container lifecycle
+├── base.env                      # Defaults for .env (no secrets)
+├── env.template                  # Required .env keys (names only)
+├── dot_env_setup.sh              # Regenerate .env from 1Password
 ├── pyproject.toml               # Python project config (uv)
 ├── pom.xml                      # Java project config (Maven)
 ├── Cargo.toml                   # Rust workspace config
+├── .github/workflows/           # ci.yml (build+publish), deploy.yml (host pull)
 └── .devcontainer/               # VS Code dev container
     ├── Dockerfile
     ├── devcontainer.json        # Configuration
@@ -188,20 +242,18 @@ simple-app/
 ## Build System Overview
 
 ### Task CLI (Taskfile.yml)
-Primary build orchestration inside the application container:
-- `task build` - Build Docker image
-- `task run` - Run container in foreground
-- `task rund` - Run container detached
-- `task configure` - Generate runtime .env from secrets
-- `task java` - Build Java artifacts with Maven
-- `task python` - Setup Python virtual environment with uv
-- `task datadir` - Prepare shared data directory
-- `task push` - Push image to Docker registry
+Removed. `Taskfile.yml` referenced an `app.yml` that no longer exists and
+duplicated what the `Makefile` now owns; see *Make (Makefile)* below.
 
 ### Make (Makefile)
-Development container setup:
-- `make` / `make dev` - Build and enter dev container
-- `make check` - Verify required tools installed
+The single entry point:
+- `make` / `make dev` - Build and enter the dev container
+- `make check` - Verify Docker + Compose are available
+- `make env` - Bootstrap `.env` from `base.env` (no secrets)
+- `make configure` - Regenerate `.env` from 1Password
+- `make build` - Build the image (the same command CI runs)
+- `make up` / `make down` / `make logs` / `make smoke`
+- `make push` - Push the built image to the registry named in `base.env`
 
 ### Dockerfile
 Multi-stage build extending `tailucas/base-app:latest`:
@@ -214,12 +266,14 @@ Multi-stage build extending `tailucas/base-app:latest`:
    - Runs as user `app` (UID 999)
 
 ### Docker Compose
-- Uses `base.env` for default environment
-- Generates `.env` from 1Password Secrets
-- Exposes ports: 4041, 8095, 8085, 9400
+- Uses `base.env` for defaults and `.env` for the runtime environment
+- Carries **no credentials**: this template runs without 1Password
+- Host ports are overridable (`PORT_HTTP`, `PORT_METRICS`, …); defaults are free on `acer`
 - Mounts shared data volume at `/data`
 - Logs to syslog on Docker host
-- Requires 1Password Connect server to be running
+- No `healthcheck`: supervisord in the base image has no control socket, so
+  liveness is asserted from the app's own `Startup complete` log line
+- Derived apps that resolve secrets add `OP_CONNECT_*` to their own `.env`
 
 ## Dependencies
 
@@ -272,9 +326,10 @@ cargo run --manifest-path rapp/Cargo.toml
 
 Build the full application container and run with all components:
 ```bash
-task build      # Compile Java/Python/Rust, create Docker image
-task configure  # Setup .env from 1Password secrets
-task run        # Start container with all services via supervisor
+make build      # Compile Java/Python/Rust, create Docker image
+make env        # Bootstrap .env (no secrets) — or `make configure` for 1Password
+make up         # Start container with all services via supervisor
+make smoke      # Assert the app reached 'Startup complete'
 ```
 
 The container runs:

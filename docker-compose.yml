@@ -1,33 +1,49 @@
+# The compose file is the *runtime contract* for this stack. It is deliberately
+# free of credentials: a template project must be startable with nothing but
+# `base.env`, so that CI and a fresh clone can both build and run it.
+#
+# Derived projects that resolve secrets at runtime (event-processor, and
+# anything else using tailucas_pylib.creds) add them to their own `.env`:
+#
+#   OP_CONNECT_HOST=http://host.docker.internal:8082
+#   OP_CONNECT_TOKEN=...
+#   OP_VAULT=...
+#
+# `creds.py` reads /run/secrets/<lowercase-name> first and falls back to the
+# environment, so either Compose `secrets:` or a plain `.env` works. `.env` is
+# preferred because it needs no exported shell environment at deploy time.
+#
+# Host ports are env-driven so two projects built from this template can run on
+# one host without colliding. Defaults are free on acer.
 services:
   app:
     env_file: ".env"
-    secrets:
-      - op_service_account_token
-      - op_connect_token
-      - op_vault
     image: "${CONTAINER_NAME}"
     restart: unless-stopped
     stop_grace_period: 45s
     build:
-      network: host
       context: .
       args:
         LANG: "${LANG:-en_ZA.UTF-8}"
         LANGUAGE: "${LANGUAGE:-en_ZA}"
     tmpfs:
-    - /tmp:exec
-    hostname: ${DEVICE_NAME:-simple-app}
+      - /tmp:exec
+    hostname: "${DEVICE_NAME:-simple-app}"
+    extra_hosts:
+      # 1Password Connect / gateway upstreams on the docker host
+      - "host.docker.internal:host-gateway"
     ports:
-      - "4041:4040"
-      - "8095:8080"
-      - "8085:8085"
-      - "9400:9400"
+      - "${PORT_NGROK:-4042}:4040"
+      - "${PORT_HTTP:-8097}:8080"
+      - "${PORT_APP:-8086}:8085"
+      - "${PORT_METRICS:-9402}:9400"
     volumes:
       - ./data:/data
-secrets:
-    op_service_account_token:
-        environment: OP_SERVICE_ACCOUNT_TOKEN
-    op_connect_token:
-        environment: OP_CONNECT_TOKEN
-    op_vault:
-        environment: OP_VAULT
+    logging:
+      driver: "local"
+      options:
+        tag: "{{.Name}}"
+    # No healthcheck: supervisord in this base image has no control socket
+    # (no [unix_http_server] in supervisord.conf), so any check could only
+    # report that supervisord is running. Liveness is asserted from the app's
+    # own "Startup complete" log line — see `make smoke` and deploy.yml.
