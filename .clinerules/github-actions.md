@@ -86,9 +86,10 @@ What that changed:
   those from the **exporting shell**, so `docker compose up` only worked for a
   human who had the tokens in their environment. An unattended runner has none,
   so the block had to go.
-* `dot_env_setup.sh` is now the only thing that talks to 1Password. One code
-  path (`cred_tool "ENV.<PROJECT_NAME>"`), output written `0600`, no `app.yml`
-  branch.
+* `.env` generation is now `dot_env` from `tailucas-pylib`, run by
+  `make configure` from the `uv` tool cache -- no image build, no container,
+  no `app.yml` branch. It merges the `ENV.<PROJECT_NAME>` item over `base.env`,
+  writes `0600` atomically, and refuses duplicate keys.
 * **The build never needs a credential**: the Java tests mock the 1Password
   client, `uv sync --frozen` resolves from PyPI, and there is no BuildKit
   secret. If a change would make the build need one, that is a project problem,

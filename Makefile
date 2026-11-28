@@ -17,6 +17,13 @@ CHECK_USER := vscode
 COMPOSE_ENV ?= base.env
 IMAGE := $(shell sed -n 's/^CONTAINER_NAME="\(.*\)"$$/\1/p' base.env)
 
+# `.env` generation for a derived project: `dot_env` from tailucas-pylib runs
+# straight from the uv tool cache, so it needs neither an image build nor this
+# checkout. Pinned because it is the only step that reads the credential store.
+PYLIB_SPEC ?= tailucas-pylib[creds]==0.10.0
+DOT_ENV = uvx --from "$(PYLIB_SPEC)" dot_env
+PROJECT := $(shell sed -n 's/^PROJECT_NAME="\(.*\)"$$/\1/p' base.env)
+
 # Passed explicitly: without this a developer shell with LANG set changes the
 # locale the image generates, and the app then fails at startup with
 # "unsupported locale setting". CI passes the same values to the workflow.
@@ -47,14 +54,18 @@ check:
 	@test -f $(COMPOSE_ENV) || { echo "Missing $(COMPOSE_ENV)"; exit 1; }
 
 # Template bootstrap: runs without 1Password at all. A derived project that
-# needs runtime secrets replaces this with `make configure`.
+# needs runtime secrets uses `make configure` instead.
 env: check
 	@test -f .env || cp $(COMPOSE_ENV) .env
 	@echo "Using .env ($$(wc -l < .env) lines)"
 
-# Regenerate .env from 1Password. Needs OP_CONNECT_* or OP_SERVICE_ACCOUNT_TOKEN.
-configure: check
-	./dot_env_setup.sh
+# Regenerate .env from the 1Password item `ENV.<project>`. This template has no
+# such item (it needs no credentials), so `make env` is the path here; a derived
+# project gets its own item and then this target takes over.
+configure:
+	@uv --version
+	$(DOT_ENV) --item "ENV.$(PROJECT)" --base $(COMPOSE_ENV) --out .env \
+	  --require CONTAINER_NAME,PROJECT_NAME
 
 build: check
 	docker compose --progress plain --env-file $(COMPOSE_ENV) build \

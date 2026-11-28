@@ -112,7 +112,7 @@ The application inherits all base-app configuration patterns. Key customizations
 |---|---|
 | `make` / `make dev` | build, start and enter the VS Code dev container |
 | `make env` | copy `base.env` to `.env` (template default: **no 1Password needed**) |
-| `make configure` | regenerate `.env` from 1Password (`dot_env_setup.sh`) |
+| `make configure` | regenerate `.env` from 1Password (`dot_env`, no image needed) |
 | `make build` | build the image, exactly as CI does |
 | `make up` / `make down` | start / stop the stack detached |
 | `make logs` | follow container logs |
@@ -137,10 +137,13 @@ make env         # template default: PROJECT_NAME, CONTAINER_NAME, ports, locale
 make configure   # a derived project: regenerate .env from 1Password
 ```
 
-`make env` is enough to run this template. `make configure` shells out to
-`dot_env_setup.sh`, which reads `ENV.<PROJECT_NAME>` from 1Password and needs
+`make env` is enough to run this template, which needs no credentials at all.
+`make configure` is the path for a **derived** project: it runs `dot_env` from
+`tailucas-pylib` (`uvx --from tailucas-pylib[creds]==0.10.0 dot_env`) against the
+`ENV.<PROJECT_NAME>` item and writes `.env` at `0600`. Nothing is built and no
+image is pulled -- if `uv` can reach the network, the tool can run. It needs
 either `OP_CONNECT_HOST` + `OP_CONNECT_TOKEN` + `OP_VAULT`, or
-`OP_SERVICE_ACCOUNT_TOKEN`. The result is written `0600`.
+`OP_SERVICE_ACCOUNT_TOKEN`; `--check` reports drift by key name only.
 
 ### Run the Application
 ```bash
@@ -228,7 +231,6 @@ simple-app/
 ├── Makefile                      # Dev container + container lifecycle
 ├── base.env                      # Defaults for .env (no secrets)
 ├── env.template                  # Required .env keys (names only)
-├── dot_env_setup.sh              # Regenerate .env from 1Password
 ├── pyproject.toml               # Python project config (uv)
 ├── pom.xml                      # Java project config (Maven)
 ├── Cargo.toml                   # Rust workspace config
@@ -378,7 +380,8 @@ To use this as a template for your own application:
 **1Password Connect issues:**
 - Ensure 1Password Connect server container is running on host
 - Verify `OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`, `OP_VAULT` environment variables
-- Test connection: `docker compose run app /opt/app/dot_env_setup.sh`
+- Test the credential path: `make configure` (runs `dot_env` on the host,
+  no container involved)
 
 ## License
 
