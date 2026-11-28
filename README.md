@@ -139,7 +139,7 @@ make configure   # a derived project: regenerate .env from 1Password
 
 `make env` is enough to run this template, which needs no credentials at all.
 `make configure` is the path for a **derived** project: it runs `dot_env` from
-`tailucas-pylib` (`uvx --from tailucas-pylib[creds]==0.10.0 dot_env`) against the
+`tailucas-pylib` (`uvx --from tailucas-pylib[creds]==0.10.1 dot_env`) against the
 `ENV.<PROJECT_NAME>` item and writes `.env` at `0600`. Nothing is built and no
 image is pulled -- if `uv` can reach the network, the tool can run. It needs
 either `OP_CONNECT_HOST` + `OP_CONNECT_TOKEN` + `OP_VAULT`, or

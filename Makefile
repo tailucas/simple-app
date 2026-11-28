@@ -20,7 +20,7 @@ IMAGE := $(shell sed -n 's/^CONTAINER_NAME="\(.*\)"$$/\1/p' base.env)
 # `.env` generation for a derived project: `dot_env` from tailucas-pylib runs
 # straight from the uv tool cache, so it needs neither an image build nor this
 # checkout. Pinned because it is the only step that reads the credential store.
-PYLIB_SPEC ?= tailucas-pylib[creds]==0.10.0
+PYLIB_SPEC ?= tailucas-pylib[creds]==0.10.1
 DOT_ENV = uvx --from "$(PYLIB_SPEC)" dot_env
 PROJECT := $(shell sed -n 's/^PROJECT_NAME="\(.*\)"$$/\1/p' base.env)
 
