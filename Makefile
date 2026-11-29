@@ -15,6 +15,7 @@ CHECK_USER := vscode
 
 # Everything Compose needs comes from these two files.
 COMPOSE_ENV ?= base.env
+BASE_TAG ?= $(shell cat .base-app-tag)
 IMAGE := $(shell sed -n 's/^CONTAINER_NAME="\(.*\)"$$/\1/p' base.env)
 
 # `.env` generation for a derived project: `dot_env` from tailucas-pylib runs
@@ -70,7 +71,8 @@ configure:
 build: check
 	docker compose --progress plain --env-file $(COMPOSE_ENV) build \
 	  --build-arg LANG=$(BUILD_LANG) \
-	  --build-arg LANGUAGE=$(BUILD_LANGUAGE)
+	  --build-arg LANGUAGE=$(BUILD_LANGUAGE) \
+	  --build-arg BASE_TAG=$(BASE_TAG)
 
 push: build
 	docker push "$(IMAGE):latest"

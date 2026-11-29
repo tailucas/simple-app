@@ -1,4 +1,7 @@
-FROM tailucas/base-app:latest AS builder
+# The base image is pinned by CI through BASE_TAG (see .base-app-tag);
+# a local build defaults to :latest.
+ARG BASE_TAG=latest
+FROM ghcr.io/tailucas/base-app:${BASE_TAG} AS builder
 # Maven is installed on disk but its bin dir is not on PATH in the published
 # image (SDKMAN's init script is not sourced at build time).
 ENV PATH="${PATH}:/opt/app/.sdkman/candidates/maven/current/bin"
@@ -9,7 +12,7 @@ RUN "${APP_DIR}/java_setup.sh"
 
 ###############################################################################
 
-FROM tailucas/base-app:latest
+FROM ghcr.io/tailucas/base-app:${BASE_TAG}
 # for system/site packages
 USER root
 ARG DEBIAN_FRONTEND=noninteractive
