@@ -65,7 +65,7 @@ The development container includes all build tools: Python 3, Java 25, Rust, Mav
   - Threading with `thread_nanny` for automatic thread lifecycle management
   - Integration with [tailucas_pylib][pylib-url]
 - **Dependencies**: Managed with [uv][uv-url] (see [pyproject.toml](pyproject.toml))
-  - Requires: `tailucas-pylib>=0.5.2`
+  - Requires: `tailucas-pylib>=0.6.3`
 - **Run in container**: `uv run python app/__main__.py`
 
 ### Java Application
@@ -258,7 +258,7 @@ The single entry point:
 - `make push` - Push the built image to the registry named in `base.env`
 
 ### Dockerfile
-Multi-stage build extending `tailucas/base-app:latest`:
+Multi-stage build extending `ghcr.io/tailucas/base-app:${BASE_TAG}`:
 1. **Builder stage**: Compiles Java artifacts
 2. **Final stage**:
    - Installs additional system packages (html-xml-utils, wget)
@@ -280,7 +280,7 @@ Multi-stage build extending `tailucas/base-app:latest`:
 ## Dependencies
 
 ### Python (via uv)
-- `tailucas-pylib>=0.5.2` - Common utilities for threading, configuration, credentials, logging
+- `tailucas-pylib>=0.6.3` - Common utilities for threading, configuration, credentials, logging
 
 ### Java (via Maven)
 - **Spring Boot 3.4.13** - Parent project
@@ -293,7 +293,7 @@ Multi-stage build extending `tailucas/base-app:latest`:
 - `rlib` - Local library dependency in `rapp`
 
 ### Base-App Inheritance
-This project extends `tailucas/base-app:latest` which provides:
+This project extends `ghcr.io/tailucas/base-app:${BASE_TAG}` which provides:
 - Ubuntu base image with build tools
 - Java 25 (Amazon Corretto via SDKMan)
 - Python 3.12+ with uv
