@@ -1,3 +1,18 @@
+---
+globs:
+  - '.github/**'
+  - 'Makefile'
+  - 'Dockerfile'
+  - 'docker-compose.yml'
+  - 'base.env'
+  - '*.sh'
+keywords:
+  - deploy
+  - rollback
+  - workflow
+  - acer
+  - image_tag
+---
 # GitHub Actions — build and deploy for this repo
 
 This project is the reference implementation of the lab's build/deploy
@@ -7,7 +22,7 @@ self-hosted runner **on the target host** and only pulls, retags and recreates
 this one stack.
 
 Facts about the runner itself (install, labels, service unit, security posture)
-belong to the host and live in the home-lab repo — `.clinerules/github-runner.md`
+belong to the host and live in the home-lab repo — `.opencode/rules/github-runner.md`
 and `docs/ci-deploy.md`. **This file is about what this repository must look
 like for that pipeline to work**, and specifically about the environment and
 1Password decisions that made the difference between "builds locally" and
