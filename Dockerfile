@@ -5,9 +5,12 @@ FROM ghcr.io/tailucas/base-app:${BASE_TAG} AS builder
 # Maven is installed on disk but its bin dir is not on PATH in the published
 # image (SDKMAN's init script is not sourced at build time).
 ENV PATH="${PATH}:/opt/app/.sdkman/candidates/maven/current/bin"
-# prepare source
-COPY src ./src/
+# dependency manifest first (rarely changes — cached unless pom.xml is touched)
 COPY java_setup.sh pom.xml rules.xml ./
+# pre-download all Maven dependencies (layer cached unless pom.xml changes)
+RUN mvn --no-transfer-progress dependency:go-offline
+# source code (changes most frequently — only invalidates compile, not download)
+COPY src ./src/
 RUN "${APP_DIR}/java_setup.sh"
 
 ###############################################################################
@@ -38,18 +41,18 @@ COPY config/cron/simplejob ./config/cron/
 RUN "${APP_DIR}/app_setup.sh"
 # add the project application
 COPY app/__main__.py ./app/
-# override configuration
-COPY config/app.conf ./config/app.conf
 # Python
 COPY app ./app
 COPY .python-version pyproject.toml uv.lock ./
 RUN chown app:app uv.lock
-# Java
-COPY --from=builder "${APP_DIR}/target/app-0.1.0.jar" ./app.jar
 # switch to run user now because uv does not use the environment to infer
 USER app
 RUN "${APP_DIR}/rust_setup.sh"
 RUN "${APP_DIR}/python_setup.sh"
+# Java fat jar (copied late so a Java change does not invalidate Rust/Python setup)
+COPY --from=builder "${APP_DIR}/target/app-0.1.0.jar" ./app.jar
+# override configuration (frequent edits, cheap to invalidate)
+COPY --chown=app:app config/app.conf ./config/app.conf
 # example HTTP backend — derived projects expose what they actually serve
 EXPOSE 8080
 # No HEALTHCHECK on purpose: in this image family supervisord has no
