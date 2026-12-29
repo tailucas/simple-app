@@ -7,7 +7,7 @@ import os
 import threading
 import time
 
-from tailucas_pylib import WORK_DIR, app_config, log, threads
+from tailucas_pylib import APP_NAME, WORK_DIR, app_config, log, threads
 from tailucas_pylib.health import HealthServer, HealthState
 from tailucas_pylib.process import SignalHandler
 from tailucas_pylib.threads import bye, die, thread_nanny
@@ -68,8 +68,10 @@ async def main():
         threads.interruptable_sleep.wait()
         log.info("Shutting down...")
     finally:
-        health_state.mark_not_ready()
-        health_server.stop()
+        if "health_state" in locals():
+            health_state.mark_not_ready()
+        if "health_server" in locals():
+            health_server.stop()
         die()
         zmq_term()
         loop.close()
