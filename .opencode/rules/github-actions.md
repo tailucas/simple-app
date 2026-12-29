@@ -57,6 +57,7 @@ missing.
 | `.python-version` = `3.14`, copied into the image | `uv python install` is unpinned; CI resolved CPython 3.15, which has no `pydantic-core` wheel, so uv built it from source and `maturin`/pyo3 aborted. Local had resolved 3.14 and passed — it looked CI-only |
 | `LANG`/`LANGUAGE` passed with `--build-arg` | a shell `LANG` outranks compose interpolation, so the image generated the wrong locale and the app died on `LC_ALL` — see §3 |
 | `.dockerignore` added | build context dropped to ~130 kB; every ignored megabyte is uploaded on every push and on every cold cache |
+| `GITHUB_ACTIONS=true` build arg | Docker does not inherit the runner environment, so `java_setup.sh` cannot see `GITHUB_ACTIONS` unless the workflow passes it; this activates Maven `-q` in CI builds |
 | host ports become `${PORT_*:-default}` | the fixed `4041/8085/8095/9400` collided with event-processor on the same host |
 | compose `secrets:` block removed | it resolved `OP_*` from the exporting **shell**, which an unattended runner never has — see §4 |
 | `HEALTHCHECK` removed; `Verify` greps `Startup complete` | `base-app`'s `supervisord.conf` has no `[unix_http_server]`, so no control socket exists and `supervisorctl` can never succeed. A process-count check would only prove supervisord is up |
