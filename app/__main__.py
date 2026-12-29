@@ -5,12 +5,12 @@ import locale
 import logging
 import os
 import threading
+import time
 
-
-from tailucas_pylib import app_config, log, WORK_DIR
+from tailucas_pylib import WORK_DIR, app_config, log, threads
+from tailucas_pylib.health import HealthServer, HealthState
 from tailucas_pylib.process import SignalHandler
-from tailucas_pylib import threads
-from tailucas_pylib.threads import thread_nanny, die, bye
+from tailucas_pylib.threads import bye, die, thread_nanny
 from tailucas_pylib.zmq import zmq_term
 
 
@@ -22,7 +22,7 @@ async def main():
         name="nanny", target=thread_nanny, args=(signal_handler,), daemon=True
     )
     # test inherited locale settings
-    if "LC_ALL" in os.environ.keys():
+    if "LC_ALL" in os.environ:
         locale.setlocale(locale.LC_ALL, os.environ["LC_ALL"])
         conv = locale.localeconv()
         int_curr_symbol = str(conv["int_curr_symbol"]).rstrip()
@@ -57,9 +57,19 @@ async def main():
         log.info(
             f"Startup complete with {config_value=!s} and {len(env_vars)} environment variables visible: {env_vars}. {WORK_DIR=}."
         )
+        health_state = HealthState(
+            started_at=time.monotonic(),
+            details={"app_name": APP_NAME},
+        )
+        health_server = HealthServer(state=health_state, host="127.0.0.1", port=8088)
+        health_server.start()
+        health_state.mark_ready()
+
         threads.interruptable_sleep.wait()
         log.info("Shutting down...")
     finally:
+        health_state.mark_not_ready()
+        health_server.stop()
         die()
         zmq_term()
         loop.close()
