@@ -1,5 +1,5 @@
-# The base image is pinned by CI through BASE_TAG (see .base-app-tag);
-# a local build defaults to :latest.
+# The base image is pinned by CI and `make build` through BASE_TAG (see
+# .base-app-tag); a bare `docker build` defaults to the python-java variant.
 ARG BASE_TAG=python-java
 FROM ghcr.io/tailucas/base-app:${BASE_TAG} AS builder
 # Maven is installed on disk but its bin dir is not on PATH in the published
@@ -57,11 +57,10 @@ COPY --from=builder "${APP_DIR}/target/app-0.1.0.jar" ./app.jar
 COPY --chown=app:app config/app.conf ./config/app.conf
 # example HTTP backend — derived projects expose what they actually serve
 EXPOSE 8080
-# No HEALTHCHECK on purpose: in this image family supervisord has no
-# [unix_http_server] section, so there is no control socket to query and a
-# process-count check would only prove that supervisord itself is up. The
-# meaningful assertion is the app's own "Startup complete" log line — the
-# deploy workflow greps for it.
+# HEALTHCHECK is inherited from the base image: /opt/app/healthcheck.sh queries
+# supervisord over /data/supervisor.sock and requires every supervised program
+# to be RUNNING. The deploy workflow also checks for the app's "Startup
+# complete" log line on recreate.
 # override entrypoint
 COPY app_entrypoint.sh .
 CMD ["/opt/app/entrypoint.sh"]

@@ -60,7 +60,7 @@ missing.
 | `GITHUB_ACTIONS=true` build arg | Docker does not inherit the runner environment, so `java_setup.sh` cannot see `GITHUB_ACTIONS` unless the workflow passes it; this activates Maven `-q` in CI builds |
 | host ports become `${PORT_*:-default}` | the fixed `4041/8085/8095/9400` collided with event-processor on the same host |
 | compose `secrets:` block removed | it resolved `OP_*` from the exporting **shell**, which an unattended runner never has — see §4 |
-| `HEALTHCHECK` removed; `Verify` greps `Startup complete` | `base-app`'s `supervisord.conf` has no `[unix_http_server]`, so no control socket exists and `supervisorctl` can never succeed. A process-count check would only prove supervisord is up |
+| `HEALTHCHECK` inherited; `Verify` waits for health and greps `Startup complete` | `base-app` now enables the supervisord control socket at `/data/supervisor.sock` and ships `healthcheck.sh`, so `docker ps` reports health from the real supervised program state; the log check remains the startup assertion on recreate |
 | `EXPOSE 8080` | documents the port a derived project serves on |
 | `data/` gitignored; uid 999 on the host | the container runs as `app` (uid 999) and needs a writable `/data` for `supervisor.sock` and logs |
 
@@ -174,4 +174,7 @@ reproducible: bump that file deliberately to take a new base image, and roll a b
 one back by restoring the previous line. The base publishes per-runtime variants
 (`python`, `python-java`, `python-golang`, `golang`) as `:<variant>` and
 `:<variant>-<commit sha>`, and the package is public, so no registry credential is
-involved.
+involved. Variants provide toolchains only; they do not set `RUN_JAVA_APP` or
+`RUN_GO_APP`. A derived image that also supervises a Java or Go program must
+enable it explicitly (and its program must stay alive for the inherited
+healthcheck).

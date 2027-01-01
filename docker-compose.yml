@@ -43,7 +43,7 @@ services:
       driver: "local"
       options:
         tag: "{{.Name}}"
-    # No healthcheck: supervisord in this base image has no control socket
-    # (no [unix_http_server] in supervisord.conf), so any check could only
-    # report that supervisord is running. Liveness is asserted from the app's
+    # HEALTHCHECK is inherited from the base image: supervisord exposes
+    # /data/supervisor.sock and /opt/app/healthcheck.sh fails unless every
+    # supervised program is RUNNING. Startup is still asserted from the app's
     # own "Startup complete" log line — see `make smoke` and deploy.yml.

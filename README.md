@@ -273,8 +273,10 @@ Multi-stage build extending `ghcr.io/tailucas/base-app:${BASE_TAG}`:
 - Host ports are overridable (`PORT_HTTP`, `PORT_METRICS`, …); defaults are free on `acer`
 - Mounts shared data volume at `/data`
 - Logs to syslog on Docker host
-- No `healthcheck`: supervisord in the base image has no control socket, so
-  liveness is asserted from the app's own `Startup complete` log line
+- Inherits the base image's `HEALTHCHECK` (`/opt/app/healthcheck.sh`), which
+  queries supervisord over `/data/supervisor.sock` and requires every
+  supervised program to be `RUNNING`; the app's own `Startup complete` log line
+  remains the startup assertion in `make smoke` and `deploy.yml`
 - Derived apps that resolve secrets add `OP_CONNECT_*` to their own `.env`
 
 ## Dependencies
