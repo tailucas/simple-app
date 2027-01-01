@@ -168,9 +168,10 @@ evidence that matters before pushing.
 ## Base image pinning
 
 `Dockerfile` reads `FROM ghcr.io/tailucas/base-app:${BASE_TAG}` with
-`ARG BASE_TAG=latest`, so a local `make build` needs no ceremony. CI passes the
-tag from `.base-app-tag` (the same value `make build` uses), which makes a rebuild
+`ARG BASE_TAG=python-java`, so a local `make build` needs no ceremony. CI passes
+the tag from `.base-app-tag` (the same value `make build` uses), which makes a rebuild
 reproducible: bump that file deliberately to take a new base image, and roll a bad
-one back by restoring the previous line. The base publishes `:latest` plus an
-immutable `:<commit sha>`, and the package is public, so no registry credential is
+one back by restoring the previous line. The base publishes per-runtime variants
+(`python`, `python-java`, `python-golang`, `golang`) as `:<variant>` and
+`:<variant>-<commit sha>`, and the package is public, so no registry credential is
 involved.

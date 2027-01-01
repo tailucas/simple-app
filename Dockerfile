@@ -1,6 +1,6 @@
 # The base image is pinned by CI through BASE_TAG (see .base-app-tag);
 # a local build defaults to :latest.
-ARG BASE_TAG=latest
+ARG BASE_TAG=python-java
 FROM ghcr.io/tailucas/base-app:${BASE_TAG} AS builder
 # Maven is installed on disk but its bin dir is not on PATH in the published
 # image (SDKMAN's init script is not sourced at build time).
